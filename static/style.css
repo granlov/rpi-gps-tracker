@@ -1,0 +1,22 @@
+html, body {
+  height: 100%;
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+#status {
+  position: absolute;
+  z-index: 1000;
+  top: 10px;
+  left: 50px;
+  background: white;
+  padding: 6px 12px;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+  font-size: 14px;
+}
+
+#map {
+  height: 100%;
+  width: 100%;
+}

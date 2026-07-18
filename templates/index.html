@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPS-tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="status">Väntar på GPS-fix...</div>
+  <div id="map"></div>
+
+  <script>
+    const map = L.map('map').setView([59.33, 18.06], 15); // Stockholm tills fix finns
+
+    const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap-bidragsgivare'
+    });
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 19,
+      attribution: 'Esri World Imagery'
+    }).addTo(map);
+    L.control.layers({ 'Flygbild': satellite, 'Karta': streets }).addTo(map);
+
+    let marker = null;
+    let trail = L.polyline([], { color: '#2563eb' }).addTo(map);
+    let firstFix = true;
+
+    function fixModeText(mode) {
+      if (mode === 3) return '3D-fix';
+      if (mode === 2) return '2D-fix';
+      return 'Ingen fix';
+    }
+
+    async function updatePosition() {
+      try {
+        const res = await fetch('/api/position');
+        const fix = await res.json();
+        if (fix.lat === null || fix.lon === null) {
+          document.getElementById('status').textContent = 'Väntar på GPS-fix...';
+          return;
+        }
+        const latlng = [fix.lat, fix.lon];
+        if (!marker) {
+          marker = L.marker(latlng).addTo(map);
+        } else {
+          marker.setLatLng(latlng);
+        }
+        if (firstFix) {
+          map.setView(latlng, 18);
+          firstFix = false;
+        }
+        const eph = fix.eph !== null ? fix.eph.toFixed(1) + ' m' : '?';
+        const speed = fix.speed !== null ? (fix.speed * 3.6).toFixed(1) + ' km/h' : '?';
+        document.getElementById('status').textContent =
+          `${fixModeText(fix.mode)} · noggrannhet ~${eph} · ${fix.sats ?? '?'} satelliter · ${speed}`;
+      } catch (e) {
+        document.getElementById('status').textContent = 'Kunde inte nå servern';
+      }
+    }
+
+    async function updateTrack() {
+      try {
+        const res = await fetch('/api/track');
+        const points = await res.json();
+        trail.setLatLngs(points.map(p => [p.lat, p.lon]));
+      } catch (e) { /* ignore, försök igen nästa gång */ }
+    }
+
+    updatePosition();
+    updateTrack();
+    setInterval(updatePosition, 1500);
+    setInterval(updateTrack, 5000);
+  </script>
+</body>
+</html>

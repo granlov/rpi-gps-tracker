@@ -1,0 +1,15 @@
+[Unit]
+Description=GPS tracker (live-karta + loggning)
+After=network.target gpsd.service
+Wants=gpsd.service
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/rpi-gps-tracker
+ExecStart=/usr/bin/python3 /home/pi/rpi-gps-tracker/app.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
