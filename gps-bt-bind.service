@@ -1,0 +1,15 @@
+[Unit]
+Description=Keep rfcomm0 bound to BT GPS puck, auto-heal (BT-GPS-378861)
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+ExecStartPre=-/bin/sh -c 'echo 0 > /sys/class/rfkill/rfkill0/soft'
+ExecStartPre=/usr/bin/hciconfig hci0 up
+ExecStart=/bin/sh -c 'while true; do STATE=$(rfcomm show 0 2>/dev/null); if [ ! -e /dev/rfcomm0 ] || echo "$STATE" | grep -q config; then rfcomm release 0 >/dev/null 2>&1; sleep 1; rfcomm bind 0 00:0D:B5:37:88:61 1 >/dev/null 2>&1; sleep 2; systemctl restart gpsd >/dev/null 2>&1; fi; sleep 60; done'
+
+[Install]
+WantedBy=multi-user.target

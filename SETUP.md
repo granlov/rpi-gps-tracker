@@ -27,12 +27,45 @@ Använd Raspberry Pi Imager (https://www.raspberrypi.com/software/):
 3. Skriv till kortet, sätt i Pi:n, starta.
 4. Anslut: `ssh pi@gpstracker.local` (eller vad du satte som hostname/lösenord).
 
-## 3. GPS-puck
+## 3. GPS-puck (Bluetooth — GlobalSat BT-359)
 
-Se rekommendation i chatten (u-blox-baserad USB-GPS med SBAS/EGNOS-stöd, t.ex.
-GlobalSat BU-353N5 eller VK-172/VK-162). Sätt i den i en USB-port på Pi:n.
+Den puck vi faktiskt använder (BT-359, SiRF-chip) är Bluetooth, inte USB —
+USB-porten är bara laddning. Om du har en riktig USB-GPS istället (t.ex.
+BU-353N5/VK-172), hoppa till "USB-alternativ" nedan.
 
-Kontrollera att den syns:
+**Viktigt om routern:** om ditt WiFi har MAC-filtrering (t.ex. UniFi) —
+det påverkar inte Bluetooth, bara WiFi. Se steg 2 (Wi-Fi) om Pi:n inte
+dyker upp i klientlistan där.
+
+Parkoppla (ingen PIN behövs för denna puck, öppen SPP):
+
+```bash
+sudo hciconfig hci0 up
+sudo hcitool scan          # notera MAC-adressen, t.ex. 00:0D:B5:37:88:61
+sudo rfcomm bind 0 <MAC> 1
+cat /dev/rfcomm0           # ska ge $GPGGA/$GPRMC-rader (NMEA). Ctrl-C för att avbryta.
+```
+
+Om datan är binärt skräp istället för NMEA-text: pucken kan ha växlat till
+SiRF binärläge (händer ibland vid batteri-ur/i-cykling). gpsd hanterar
+SiRF binärt automatiskt också — kolla `gpsd -N -D5 -n /dev/rfcomm0` och
+leta efter `"driver":"SiRF"` i klientutdata, det räcker.
+
+**Länken är känd flaky** (svag/marginell BT-länk, kan fastna i
+"config"-state). Därför finns `gps-bt-bind.service` (i detta repo) — en
+enkel self-heal-loop som kollar var 60:e sekund och räddar/omstartar
+gpsd om länken tappats. Installera den:
+
+```bash
+sudo cp gps-bt-bind.service /etc/systemd/system/
+sudo nano /etc/systemd/system/gps-bt-bind.service   # byt ut MAC-adressen om annan puck
+sudo systemctl daemon-reload
+sudo systemctl enable --now gps-bt-bind.service
+```
+
+### USB-alternativ
+
+Sätt i en USB-seriell GPS, kontrollera att den syns:
 
 ```bash
 lsusb
@@ -49,7 +82,7 @@ sudo apt install -y gpsd gpsd-clients python3-gps python3-flask
 Redigera `/etc/default/gpsd`:
 
 ```
-DEVICES="/dev/ttyUSB0"    # eller /dev/ttyACM0, se steg 3
+DEVICES="/dev/rfcomm0"    # eller /dev/ttyUSB0 / ttyACM0 vid USB-GPS, se steg 3
 GPSD_OPTIONS="-n"
 ```
 
@@ -69,7 +102,7 @@ alls inomhus.
 Från din Mac, i mappen `rpi-gps-tracker`:
 
 ```bash
-scp -r app.py templates static gps-tracker.service pi@gpstracker.local:/home/pi/rpi-gps-tracker/
+scp -r app.py templates static gps-tracker.service gps-bt-bind.service pi@gpstracker.local:/home/pi/rpi-gps-tracker/
 ```
 
 ## 6. Kör som tjänst
